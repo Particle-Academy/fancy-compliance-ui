@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+
+- Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.
+
 Council change **CC-fancy-0038**, phases 1, 3 and 4 (consent history, data export, account
 deletion), approved by the owner. A
 history shows what was recorded; it promises no compliance with any law. Have it reviewed by
