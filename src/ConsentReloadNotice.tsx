@@ -31,7 +31,7 @@ export function ConsentReloadNotice({ className, classNames = {} }: ConsentReloa
       data-fancy-compliance="reload-notice"
       data-fancy-compliance-categories={consent.reloadRequired.join(" ")}
       className={merge(
-        "flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 sm:flex-row sm:items-center dark:border-amber-700 dark:bg-amber-950",
+        "flex flex-col gap-2 rounded-lg border border-[color:var(--fancy-p-warning-300,var(--color-amber-300))] bg-[color:var(--fancy-p-warning-50,var(--color-amber-50))] p-3 sm:flex-row sm:items-center dark:border-[color:var(--fancy-p-warning-700,var(--color-amber-700))] dark:bg-[color:var(--fancy-p-warning-950,var(--color-amber-950))]",
         className,
         classNames.surface,
       )}

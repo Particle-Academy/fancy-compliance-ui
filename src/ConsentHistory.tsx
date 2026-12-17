@@ -136,7 +136,7 @@ export function ConsentHistory({
       </Heading>
 
       {error ? (
-        <Text as="p" size="md" role="alert" data-fancy-compliance="history-error" className={merge("font-medium text-red-800 dark:text-red-200", classNames.error)}>
+        <Text as="p" size="md" role="alert" data-fancy-compliance="history-error" className={merge("font-medium text-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:text-[color:var(--fancy-p-danger-200,var(--color-red-200))]", classNames.error)}>
           {t("fancy-compliance.history.error")}
         </Text>
       ) : null}

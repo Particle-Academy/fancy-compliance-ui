@@ -115,7 +115,7 @@ const LAYOUT = {
     // (a 320px phone), the md button text size so "Accept all" stays on one
     // line instead of doubling the button's height. min-h-11 is untouched.
     action: "max-sm:px-2 @max-[20rem]:text-sm",
-    error: "mx-auto mt-3 max-w-5xl font-medium text-red-800 dark:text-red-200",
+    error: "mx-auto mt-3 max-w-5xl font-medium text-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:text-[color:var(--fancy-p-danger-200,var(--color-red-200))]",
   },
   card: {
     surface: "fixed z-40 p-5 shadow-xl sm:w-full sm:max-w-md",
@@ -123,7 +123,7 @@ const LAYOUT = {
     content: "flex flex-col gap-2 text-start",
     // Side by side where the card is wide enough; stacked on a phone.
     actions: "grid grid-cols-1 gap-2 sm:grid-cols-3",
-    error: "mt-3 font-medium text-red-800 dark:text-red-200",
+    error: "mt-3 font-medium text-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:text-[color:var(--fancy-p-danger-200,var(--color-red-200))]",
   },
   corner: {
     surface: "fixed z-40 p-4 shadow-xl sm:w-full sm:max-w-xs",
@@ -131,7 +131,7 @@ const LAYOUT = {
     content: "flex flex-col gap-1 text-start",
     // Always stacked: three 44px targets side by side do not fit in 20rem.
     actions: "grid grid-cols-1 gap-2",
-    error: "mt-2 text-sm font-medium text-red-800 dark:text-red-200",
+    error: "mt-2 text-sm font-medium text-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:text-[color:var(--fancy-p-danger-200,var(--color-red-200))]",
   },
 } as const;
 

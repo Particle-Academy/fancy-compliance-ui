@@ -131,7 +131,7 @@ export function DataExportPanel({
           role="alert"
           data-fancy-compliance="data-export-error"
           data-data-export-error={errorCode ?? "generic"}
-          className={merge("font-medium text-red-800 dark:text-red-200", classNames.error)}
+          className={merge("font-medium text-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:text-[color:var(--fancy-p-danger-200,var(--color-red-200))]", classNames.error)}
         >
           {t(codeKey("fancy-compliance.export.error", errorCode, ERRORS, "generic"))}
         </Text>
