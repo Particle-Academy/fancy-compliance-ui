@@ -116,12 +116,15 @@ export const DEFAULT_MESSAGES: Readonly<ConsentMessages> = Object.freeze({
   "fancy-compliance.erasure.state.executed": "Your request was carried out. What was done is listed below.",
   "fancy-compliance.erasure.state.partially_executed":
     "Your request is not finished: part of your data could not be removed yet. What was done so far is listed below.",
+  "fancy-compliance.erasure.state.closed":
+    "This request was closed before it was finished, so part of your data may still be here. What was done is listed below. You can ask again.",
   "fancy-compliance.erasure.state.unknown": "Your request was recorded.",
   "fancy-compliance.erasure.account-deleted": "Your account was deleted.",
   "fancy-compliance.erasure.registrants": "What happened, part by part",
   "fancy-compliance.erasure.registrant.waiting": "Waiting",
   "fancy-compliance.erasure.registrant.done": "Done",
   "fancy-compliance.erasure.registrant.failed": "Not finished yet",
+  "fancy-compliance.erasure.registrant.not-removed": "Not removed",
   "fancy-compliance.erasure.registrant.unknown": "Recorded",
   "fancy-compliance.erasure.registrant.deleted": "{rows} deleted",
   "fancy-compliance.erasure.registrant.anonymised": "{rows} made anonymous",

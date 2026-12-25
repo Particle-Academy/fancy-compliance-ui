@@ -75,8 +75,8 @@ export interface AccountDeletionPanelProps {
   classNames?: AccountDeletionPanelClassNames;
 }
 
-const STATES = ["pending", "cancelled", "executing", "executed", "partially_executed"];
-const REGISTRANT_STATES = ["waiting", "done", "failed"];
+const STATES = ["pending", "cancelled", "executing", "executed", "partially_executed", "closed"];
+const REGISTRANT_STATES = ["waiting", "done", "failed", "not-removed"];
 const ERRORS = [
   "reauth_required",
   "rate_limited",
@@ -147,7 +147,7 @@ export function AccountDeletionPanel({
 
   const status = erasure?.status ?? "none";
   // An unfinished request is the only one a person can have; after it, they may ask again.
-  const canRequest = erasure === null || status === "cancelled" || status === "executed";
+  const canRequest = erasure === null || status === "cancelled" || status === "executed" || status === "closed";
   const stepOpen = canRequest && pendingMode && confirming;
 
   const rootRef = useRef<HTMLElement>(null);
@@ -200,9 +200,10 @@ export function AccountDeletionPanel({
 
   const left = status === "pending" ? countdown() : null;
   const retained = (erasure?.registrants ?? []).flatMap((r) => r.retained.map((row) => ({ registrant: r.key, ...row })));
-  const finished = status === "executed" || status === "partially_executed";
+  // It ran, so there are results to show. Only `executed` is a completion.
+  const ran = status === "executed" || status === "partially_executed" || status === "closed";
   const accountDeleted =
-    finished &&
+    ran &&
     accountRegistrant !== undefined &&
     (erasure?.registrants ?? []).some((r) => r.key === accountRegistrant && r.status === "done" && total(r.deleted) > 0);
 
@@ -273,7 +274,7 @@ export function AccountDeletionPanel({
         </div>
       ) : null}
 
-      {finished && erasure?.executedAt ? (
+      {status === "executed" && erasure?.executedAt ? (
         <Text as="p" size="sm" data-fancy-compliance="erasure-executed-at" className={SOFT_TEXT_CLASS}>
           {t("fancy-compliance.erasure.executed-at")} <time dateTime={erasure.executedAt}>{time(erasure.executedAt)}</time>
         </Text>
@@ -379,7 +380,7 @@ export function AccountDeletionPanel({
         </div>
       ) : null}
 
-      {finished && erasure ? (
+      {ran && erasure ? (
         <>
           <Heading as={headingLevel === "h2" ? "h3" : "h4"} size="sm" className={TEXT_CLASS}>
             {t("fancy-compliance.erasure.registrants")}
@@ -391,7 +392,7 @@ export function AccountDeletionPanel({
                   <bdi>{r.key}</bdi>
                 </Text>
                 <Text as="span" size="sm" className={SOFT_TEXT_CLASS}>
-                  {t(codeKey("fancy-compliance.erasure.registrant", r.status, REGISTRANT_STATES, "unknown"))}
+                  {t(codeKey("fancy-compliance.erasure.registrant", status === "closed" && r.status !== "done" ? "not-removed" : r.status, REGISTRANT_STATES, "unknown"))}
                 </Text>
                 {summary(r) !== null ? (
                   <Text as="span" size="sm" data-fancy-compliance="erasure-registrant-summary" className={SOFT_TEXT_CLASS}>

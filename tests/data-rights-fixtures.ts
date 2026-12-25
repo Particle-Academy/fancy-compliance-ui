@@ -103,6 +103,18 @@ export const ERASURE_EXECUTED: DataErasureView = {
   ],
 };
 
+/** Ended by the site's operator: one part done, one that failed, one that never ran. */
+export const ERASURE_CLOSED: DataErasureView = {
+  ...ERASURE_PENDING,
+  status: "closed",
+  closedAt: "2026-12-20T09:30:00Z",
+  registrants: [
+    ERASURE_EXECUTED.registrants[0]!,
+    { key: "fancy-mlm", status: "failed", deleted: {}, anonymised: {}, retained: [] },
+    { key: "app.notes", status: "waiting", deleted: {}, anonymised: {}, retained: [] },
+  ],
+};
+
 export const ERASURE_PARTIAL: DataErasureView = {
   ...ERASURE_EXECUTED,
   status: "partially_executed",

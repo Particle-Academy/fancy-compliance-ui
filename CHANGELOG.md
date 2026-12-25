@@ -10,11 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Security
-
-- Patch the cross-spawn development dependency tree for GHSA-ghv9-86vm-4v8m on Windows; the published package is unchanged.
-
-- Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.
+## [0.5.0] - 2026-12-25
 
 Council change **CC-fancy-0038**, phases 1, 3 and 4 (consent history, data export, account
 deletion), approved by the owner. A
@@ -43,8 +39,10 @@ a lawyer before relying on it.
   while `requesting`, while an export is `pending` and when `limits.remainingToday` is 0; each
   export's status, request time, failure reason, and for a `ready` export only, its size,
   expiry and a download link (react-fancy `Button` with `href` + `download`). A followed link
-  works once, so the panel takes it away and calls `onDownload(id)`; with `now`, a copy past
-  its expiry is not offered. `error` takes the server's code (`reauth_required`,
+  works once, so the panel takes it away and calls `onDownload(id)`; the next read of the list
+  brings a link back, the same one when the server had refused the download (`revision` marks a
+  read for a cache that returns the same objects). With `now`, a copy past its expiry is not
+  offered. `error` takes the server's code (`reauth_required`,
   `rate_limited`, `export_in_progress`, `erasure_in_progress`, ...). Handles:
   `data-fancy-compliance="data-export"`, rows `data-data-export="<id>"` with `-status` and
   `-format`, actions `export-request-<format>` and `export-download`.
@@ -54,8 +52,9 @@ a lawyer before relying on it.
   changes are announced, and the button that deletes is red. Pending shows the due date, the days
   left from the `now` prop, and cancel (`onCancel(id)`); a grace period of 0 says deletion is
   immediate; after execution what each part deleted, made anonymous and kept, and every table
-  kept with its rows and reason (`rekeyed` or unchanged). After `executed` a new request is
-  offered. **The texts speak of data, not of the account**; pass `accountRegistrant` (the key of
+  kept with its rows and reason (`rekeyed` or unchanged). The completion date
+  shows only for `executed`. After `executed`, or `closed` (the site ended a request that could
+  not finish; the parts that were not removed are named), a new request is offered. **The texts speak of data, not of the account**; pass `accountRegistrant` (the key of
   your own registrant that deletes it) to add "Your account was deleted." when it did.
   `blockedReason` shows the host's text for `erasure_blocked`.
   Handles: `data-fancy-compliance="account-deletion"` with `data-erasure-status` (`none`
@@ -83,7 +82,7 @@ relying on it.
 **Consumer action:** none to upgrade. Nothing existing changed; the peer range is unchanged. To
 use the two data-rights panels you need `particle-academy/fancy-compliance` 0.2 on the server,
 with `fancy-compliance:erasure-due --retry` scheduled; pass `now`, `onDownload` and, if your site
-deletes accounts, `accountRegistrant`.
+deletes accounts, `accountRegistrant`. With TanStack Query, also pass `revision={dataUpdatedAt}`.
 
 ### Changed
 
@@ -94,6 +93,11 @@ deletes accounts, `accountRegistrant`.
 
 - **Docs:** `AGENTS.md` is now the guide to using this package (install, its entries on the Fancy MCP catalog server, API essentials, traps), and it ships in the package. The contributor notes it held moved to `CONTRIBUTING.md`, and `CLAUDE.md` is now a symlink to it. The README points to the MCP server and to `AGENTS.md`. No code changed; nothing to do.
 - CI: re-pin org third-party allowlist to 2614224
+
+### Security
+
+- Patch the cross-spawn development dependency tree for GHSA-ghv9-86vm-4v8m on Windows; the published package is unchanged.
+- Patch the Vite development dependency tree for GHSA-p4f5-76q4-ffq7; dev-server only; the published package is unchanged.
 
 ## [0.4.0] - 2026-11-12
 

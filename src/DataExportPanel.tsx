@@ -41,9 +41,17 @@ export interface DataExportPanelProps {
   /**
    * Called with the export's id when the person follows its download link. The
    * link works once, so the panel then takes it away; read the list again a
-   * moment later to offer the next one.
+   * moment later. What that read says decides: a new link when this one was
+   * used, the same link when the server refused the download and it still works.
    */
   onDownload?: (id: string) => void;
+  /**
+   * Anything that changes with every read of the list (a counter, a timestamp).
+   * Needed only when your cache hands back the same objects for an unchanged
+   * answer, as TanStack Query does: pass its `dataUpdatedAt`. Otherwise a new
+   * `download` object is the sign of a new read.
+   */
+  revision?: string | number;
   /**
    * The current time, ISO 8601. With it, a copy whose `expiresAt` has passed
    * shows as expired even if the list is older than that. Pass it from the
@@ -97,6 +105,7 @@ export function DataExportPanel({
   error = null,
   onRequest,
   onDownload,
+  revision,
   now,
   messages,
   locale = "en",
@@ -123,23 +132,42 @@ export function DataExportPanel({
 
   const errorCode = typeof error === "string" ? error : null;
 
-  // Links already followed, by URL: the next read of the export carries another token, so another URL.
-  const [used, setUsed] = useState<readonly string[]>([]);
+  // The link last followed for each export, as it was read. Not its URL: after a refused download the token is
+  // unspent, and the next read carries the same one.
+  const [used, setUsed] = useState<Readonly<Record<string, { download: DataExportView["download"]; revision: DataExportPanelProps["revision"] }>>>({});
+  const isUsed = (view: DataExportView): boolean => {
+    const last = used[view.id];
+
+    return last !== undefined && last.download === view.download && last.revision === revision;
+  };
   const rootRef = useRef<HTMLElement>(null);
   const focusUsed = useRef<string | null>(null);
+  const onNote = useRef<string | null>(null);
   useEffect(() => {
     if (focusUsed.current === null) return;
     const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-data-export]") ?? [];
     const row = Array.from(rows).find((r) => r.dataset.dataExport === focusUsed.current);
+    onNote.current = focusUsed.current;
     focusUsed.current = null;
     row?.querySelector<HTMLElement>('[data-fancy-compliance="data-export-used"]')?.focus();
   }, [used]);
-  const follow = (id: string, url: string) => {
-    onDownload?.(id);
+  useEffect(() => {
+    // The note had the focus and a link has taken its place: so does the focus, unless the person moved it.
+    if (onNote.current === null) return;
+    const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-data-export]") ?? [];
+    const row = Array.from(rows).find((r) => r.dataset.dataExport === onNote.current);
+    if (row?.querySelector('[data-fancy-compliance="data-export-used"]')) return;
+    onNote.current = null;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      row?.querySelector<HTMLElement>('[data-fancy-compliance-action="export-download"]')?.focus({ preventScroll: true });
+    }
+  }, [exports, revision]);
+  const follow = (view: DataExportView) => {
+    onDownload?.(view.id);
     // After this click, not during it: the browser still has to follow the link.
     setTimeout(() => {
-      if (document.activeElement?.getAttribute("href") === url) focusUsed.current = id;
-      setUsed((urls) => [...urls, url]);
+      if (document.activeElement?.getAttribute("href") === view.download?.url) focusUsed.current = view.id;
+      setUsed((all) => ({ ...all, [view.id]: { download: view.download, revision } }));
     }, 0);
   };
   const expired = (view: DataExportView): boolean =>
@@ -211,7 +239,7 @@ export function DataExportPanel({
           {exports.map((view) => {
             const status = expired(view) ? "expired" : view.status;
             const downloadable = status === "ready" && view.download !== null && typeof view.download?.url === "string";
-            const followed = downloadable && used.includes(view.download!.url);
+            const followed = downloadable && isUsed(view);
 
             return (
               <li
@@ -262,7 +290,7 @@ export function DataExportPanel({
                       size={ACTION_SIZE}
                       data-fancy-compliance-action="export-download"
                       className={merge(ACTION_CLASS, "sm:w-auto", classNames.action)}
-                      onClick={() => follow(view.id, view.download!.url)}
+                      onClick={() => follow(view)}
                     >
                       {t("fancy-compliance.export.download")}
                     </Button>

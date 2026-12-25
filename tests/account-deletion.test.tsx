@@ -5,7 +5,7 @@ import { TEXT_CLASS } from "../src/styles";
 import { action, cleanupDom, click, mount, q } from "./helpers";
 import { DANGER_ACTION_CLASS } from "../src/styles";
 import type { DataErasureView } from "../src";
-import { ERASURE_CANCELLED, ERASURE_EXECUTED, ERASURE_PARTIAL, ERASURE_PENDING } from "./data-rights-fixtures";
+import { ERASURE_CANCELLED, ERASURE_CLOSED, ERASURE_EXECUTED, ERASURE_PARTIAL, ERASURE_PENDING } from "./data-rights-fixtures";
 
 /*
  * AccountDeletionPanel (CC-fancy-0038 phase 4): a controlled view of a
@@ -151,6 +151,33 @@ describe("AccountDeletionPanel", () => {
     expect(q('[data-fancy-compliance="erasure-state"]')!.textContent).toBe(DEFAULT_MESSAGES["fancy-compliance.erasure.state.partially_executed"]);
     expect(q('[data-erasure-registrant-status="failed"]')!.getAttribute("data-erasure-registrant")).toBe("fancy-mlm");
     expect(action("erasure-request")).toBeNull();
+  });
+
+  it("gives a completion date to a finished request only", async () => {
+    const mounted = await mount(<AccountDeletionPanel erasure={ERASURE_EXECUTED} graceDays={30} />);
+    expect(q('[data-fancy-compliance="erasure-executed-at"]')!.textContent).toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.executed-at"]);
+
+    const allFailed = { ...ERASURE_PARTIAL, registrants: ERASURE_PARTIAL.registrants.map((r) => ({ ...r, status: "failed", retained: [] })) };
+    for (const erasure of [ERASURE_PARTIAL, allFailed]) {
+      await mounted.rerender(<AccountDeletionPanel erasure={erasure} graceDays={30} />);
+      expect(erasure.executedAt).not.toBeNull();
+      expect(q('[data-fancy-compliance="erasure-executed-at"]')).toBeNull();
+      expect(root().textContent).not.toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.executed-at"]);
+    }
+  });
+
+  it("says that a closed request was not finished, what was not removed, and lets the person ask again", async () => {
+    await mount(<AccountDeletionPanel erasure={ERASURE_CLOSED} graceDays={30} />);
+
+    expect(root().getAttribute("data-erasure-status")).toBe("closed");
+    expect(q('[data-fancy-compliance="erasure-state"]')!.textContent).toBe(DEFAULT_MESSAGES["fancy-compliance.erasure.state.closed"]);
+    expect(q('[data-fancy-compliance="erasure-executed-at"]')).toBeNull();
+    for (const key of ["fancy-mlm", "app.notes"]) {
+      expect(q(`[data-erasure-registrant="${key}"]`)!.textContent).toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.registrant.not-removed"]);
+    }
+    expect(q('[data-erasure-registrant="fancy-compliance.consents"]')!.textContent).toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.registrant.done"]);
+    expect(action("erasure-request")).not.toBeNull();
+    expect(action("erasure-cancel")).toBeNull();
   });
 
   it.each(["reauth_required", "rate_limited", "erasure_pending", "not_cancellable", "erasure_not_configured"])(

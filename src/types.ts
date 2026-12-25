@@ -146,7 +146,7 @@ export interface DataExportList {
   limits: DataExportLimits;
 }
 
-export type DataErasureStatus = "pending" | "cancelled" | "executing" | "executed" | "partially_executed";
+export type DataErasureStatus = "pending" | "cancelled" | "executing" | "executed" | "partially_executed" | "closed";
 
 /** Rows a registrant kept, and why. `rekeyed` true: kept under a pseudonym; false: kept unchanged. */
 export interface DataErasureRetained {
@@ -176,7 +176,10 @@ export interface DataErasureView {
   /** When the grace period ends and the request executes. */
   dueAt: string;
   cancelledAt: string | null;
+  /** When it was last run. A completion only when `executed`. */
   executedAt: string | null;
+  /** When the site ended a request that could not finish. */
+  closedAt?: string | null;
   registrants: DataErasureRegistrantView[];
 }
 

@@ -1,5 +1,5 @@
 import { act } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { DataExportPanel, DEFAULT_MESSAGES } from "../src";
 import { SOFT_TEXT_CLASS, TEXT_CLASS } from "../src/styles";
@@ -164,6 +164,67 @@ describe("DataExportPanel", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("after the server refused a download, so its token is not spent", () => {
+    const follow = async () => {
+      const link = action("export-download")!;
+      link.addEventListener("click", (event) => event.preventDefault());
+      link.focus();
+      await click(link);
+      await act(async () => vi.runAllTimers());
+      expect(action("export-download")).toBeNull();
+    };
+    // What a fetch returns: equal to the last answer, and none of its objects.
+    const read = () => structuredClone([READY]);
+
+    beforeEach(() => void vi.useFakeTimers());
+    afterEach(() => void vi.useRealTimers());
+
+    it("offers the same link again once the list was read again", async () => {
+      const mounted = await mount(<DataExportPanel exports={read()} />);
+      await follow();
+
+      await mounted.rerender(<DataExportPanel exports={read()} />);
+
+      expect(action("export-download")!.getAttribute("href")).toBe(READY.download!.url);
+      expect(q('[data-fancy-compliance="data-export-used"]')).toBeNull();
+      // The note had the focus, and it is gone.
+      expect(document.activeElement).toBe(action("export-download"));
+    });
+
+    it("does not offer it because the page rendered again", async () => {
+      const list = read();
+      const mounted = await mount(<DataExportPanel exports={list} />);
+      await follow();
+
+      await mounted.rerender(<DataExportPanel exports={list.map((view) => ({ ...view }))} requesting />);
+
+      expect(action("export-download")).toBeNull();
+      expect(q('[data-fancy-compliance="data-export-used"]')).not.toBeNull();
+    });
+
+    it("takes revision as the sign of a new read, for a cache that returns the same objects", async () => {
+      const list = read();
+      const mounted = await mount(<DataExportPanel exports={list} revision={1} />);
+      await follow();
+      await mounted.rerender(<DataExportPanel exports={list} revision={1} />);
+      expect(action("export-download")).toBeNull();
+
+      await mounted.rerender(<DataExportPanel exports={list} revision={2} />);
+
+      expect(action("export-download")).not.toBeNull();
+    });
+
+    it("leaves the focus where the person moved it", async () => {
+      const mounted = await mount(<DataExportPanel exports={read()} />);
+      await follow();
+      action("export-request-json")!.focus();
+
+      await mounted.rerender(<DataExportPanel exports={read()} />);
+
+      expect(document.activeElement).toBe(action("export-request-json"));
+    });
   });
 
   it("explains a copy that timed out, and a request refused during a deletion", async () => {

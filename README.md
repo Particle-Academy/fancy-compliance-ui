@@ -429,7 +429,10 @@ const [error, setError] = useState<string | null>(null);
   export is `ready`. The server honours it only for the signed-in person, and its token
   works once; reading the list after a download gives the next one. The panel takes a followed
   link away and calls `onDownload(id)`: read the list again a moment later, as above, or the
-  person has to reload the page. There is no link that works without signing in, and the
+  person has to reload the page. When the server refused the download (a `503`, say), the link
+  still works, and the panel offers it again after that read. If your cache returns the same
+  objects for an unchanged answer (TanStack Query does), pass something that changes with every
+  read as `revision`, such as its `dataUpdatedAt`. There is no link that works without signing in, and the
   client has no download call.
 - Pass `now` (an ISO time from the server) and a copy past its `expiresAt` shows as expired
   even when the list is older than that.
@@ -477,10 +480,12 @@ and `onCancel(id)`.
   A grace period of 0 says deletion is immediate. Once it is `executing` there is no cancel.
 - After execution: what each part deleted, made anonymous and kept, and every table kept with
   its row count and reason. After `executed` the person can ask again; while a request is
-  `partially_executed` they cannot, because the server has yet to finish it (schedule
+  `partially_executed` they cannot and no completion date is shown, because the server has yet to finish it (schedule
   `fancy-compliance:erasure-due --retry` there).
   `rekeyed` rows are kept under a pseudonym; the rest are kept unchanged (for example a
   hash-chained audit log). `partially_executed` says part of the data is not removed yet.
+  `closed` means the site ended a request that could not finish: the panel says so, names the
+  parts that were not removed, and lets the person ask again.
 - `error` takes the server's code (`reauth_required`, `rate_limited`, `erasure_pending`,
   `erasure_blocked` with `blockedReason`, `not_cancellable`, `erasure_not_configured`).
 - Handles: `data-erasure-status` (`none` without a request) and `data-erasure-id` on the
