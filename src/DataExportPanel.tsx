@@ -46,9 +46,10 @@ export interface DataExportPanelProps {
    */
   onDownload?: (id: string) => void;
   /**
-   * Anything that changes with every read of the list (a counter, a timestamp).
-   * Needed only when your cache hands back the same objects for an unchanged
-   * answer, as TanStack Query does: pass its `dataUpdatedAt`. Otherwise a new
+   * Anything that changes with every read of the list, and only then (a
+   * counter, a timestamp). Needed when your cache hands back the same objects
+   * for an unchanged answer, as TanStack Query does (pass its `dataUpdatedAt`),
+   * and when you build the list again in every render. Without it a new
    * `download` object is the sign of a new read.
    */
   revision?: string | number;
@@ -138,7 +139,9 @@ export function DataExportPanel({
   const isUsed = (view: DataExportView): boolean => {
     const last = used[view.id];
 
-    return last !== undefined && last.download === view.download && last.revision === revision;
+    if (last === undefined || last.revision !== revision) return false;
+
+    return revision === undefined ? last.download === view.download : last.download?.url === view.download?.url;
   };
   const rootRef = useRef<HTMLElement>(null);
   const focusUsed = useRef<string | null>(null);

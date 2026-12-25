@@ -64,8 +64,9 @@ found with `search-backend-packages` (stack `php`).
   `accountRegistrant`, the key of your own registrant that deletes it. Do not write that text
   yourself for a host that only removes data.
 - **A download link works once.** After `onDownload`, read the exports again; pass `now` so an
-  expired copy is not offered. With TanStack Query, pass `revision={dataUpdatedAt}`, or a link
-  the server refused to serve is not offered again.
+  expired copy is not offered. Keep the list objects stable between
+  renders, or pass `revision`, or a used link comes back. With TanStack Query, pass
+  `revision={dataUpdatedAt}`, or a link the server refused to serve is not offered again.
 - **Never grant consent for the person** (see below). The consent and
   data-rights controls are fenced against agents in the markup.
 

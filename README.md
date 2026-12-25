@@ -430,9 +430,12 @@ const [error, setError] = useState<string | null>(null);
   works once; reading the list after a download gives the next one. The panel takes a followed
   link away and calls `onDownload(id)`: read the list again a moment later, as above, or the
   person has to reload the page. When the server refused the download (a `503`, say), the link
-  still works, and the panel offers it again after that read. If your cache returns the same
-  objects for an unchanged answer (TanStack Query does), pass something that changes with every
-  read as `revision`, such as its `dataUpdatedAt`. There is no link that works without signing in, and the
+  still works, and the panel offers it again after that read. **Keep the list objects stable between
+  renders, or pass `revision`.** Without `revision`, a new `download` object is the sign of a new
+  read, so a list you build again in every render brings a used link back at once. `revision` is
+  something that changes with every read and only then, such as TanStack Query's
+  `dataUpdatedAt`; with it, the objects do not matter. TanStack Query needs it for another reason
+  too: it returns the same objects for an unchanged answer. There is no link that works without signing in, and the
   client has no download call.
 - Pass `now` (an ISO time from the server) and a copy past its `expiresAt` shows as expired
   even when the list is older than that.

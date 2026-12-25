@@ -216,6 +216,17 @@ describe("DataExportPanel", () => {
       expect(action("export-download")).not.toBeNull();
     });
 
+    it("goes by revision when the page builds the list again in every render", async () => {
+      const mounted = await mount(<DataExportPanel exports={read()} revision={1} />);
+      await follow();
+
+      await mounted.rerender(<DataExportPanel exports={read()} revision={1} requesting />);
+      expect(action("export-download")).toBeNull();
+
+      await mounted.rerender(<DataExportPanel exports={read()} revision={2} />);
+      expect(action("export-download")).not.toBeNull();
+    });
+
     it("leaves the focus where the person moved it", async () => {
       const mounted = await mount(<DataExportPanel exports={read()} />);
       await follow();

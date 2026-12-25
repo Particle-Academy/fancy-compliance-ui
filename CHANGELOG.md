@@ -41,7 +41,7 @@ a lawyer before relying on it.
   expiry and a download link (react-fancy `Button` with `href` + `download`). A followed link
   works once, so the panel takes it away and calls `onDownload(id)`; the next read of the list
   brings a link back, the same one when the server had refused the download (`revision` marks a
-  read for a cache that returns the same objects). With `now`, a copy past its expiry is not
+  read, for a cache that returns the same objects and for a list built again in every render). With `now`, a copy past its expiry is not
   offered. `error` takes the server's code (`reauth_required`,
   `rate_limited`, `export_in_progress`, `erasure_in_progress`, ...). Handles:
   `data-fancy-compliance="data-export"`, rows `data-data-export="<id>"` with `-status` and
