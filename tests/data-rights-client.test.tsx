@@ -50,6 +50,25 @@ describe("createDataRightsClient", () => {
     expect(JSON.parse(fetcher.mock.calls[0]![1].body)).toEqual({ format: "json", subject_type: "member", subject_id: "a1" });
   });
 
+  it("keeps the target on every erasure call, so staff never cancel their own by mistake", async () => {
+    const fetcher = vi.fn().mockImplementation(async () => jsonResponse({ erasure: ERASURE_PENDING, graceDays: 30 }));
+    const client = createDataRightsClient({ fetch: fetcher });
+    const target = { type: "member", id: "a&1" };
+    const id = ERASURE_PENDING.id;
+
+    await client.cancelErasure(id, target);
+    await client.requestErasure(target);
+    await client.getErasureRequest(id, target);
+    await client.getErasure(target);
+
+    const [cancel, request, one, latest] = fetcher.mock.calls as [string, RequestInit][];
+    expect(cancel![0]).toBe(`/fancy-compliance/erasure/${id}/cancel`);
+    expect(JSON.parse(cancel![1].body as string)).toEqual({ subject_type: "member", subject_id: "a&1" });
+    expect(JSON.parse(request![1].body as string)).toEqual({ subject_type: "member", subject_id: "a&1" });
+    expect(one![0]).toBe(`/fancy-compliance/erasure/${id}?subject_type=member&subject_id=a%261`);
+    expect(latest![0]).toBe("/fancy-compliance/erasure?subject_type=member&subject_id=a%261");
+  });
+
   it("reads one export, escaping the id", async () => {
     const fetcher = vi.fn().mockResolvedValue(jsonResponse({ export: READY }));
     const client = createDataRightsClient({ fetch: fetcher, routes: { exports: "/privacy/exports", erasure: "/privacy/erasure" } });

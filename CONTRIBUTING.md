@@ -91,8 +91,17 @@ The data contract is `ConsentSnapshot` in `src/types.ts`, which mirrors
   are links the signed-in person follows; the client never fetches an export.
 - **The erasure request is a staged write by default**: under `pendingMode` only confirm
   calls `onRequest`.
-- **Data-rights panels never read the clock**: the countdown comes from the `now` prop, so SSR
-  and hydration agree.
+- **Data-rights panels never read the clock**: the countdown and an export's expiry come from
+  the `now` prop, so SSR and hydration agree.
+- **Erasure texts say what was done, never "your account was deleted"**, except the one line
+  `accountRegistrant` turns on when that registrant reports deleted rows.
+- **Focus never falls to the page**: the confirm step takes it, Keep returns it, and a pressed
+  button that disappears hands it to the panel's root. Nothing takes focus on first render. The
+  erasure state sits in a `role="status"` element that is always rendered.
+- **A followed download link is removed after the click, not during it** (a timeout), so the
+  browser still follows it. Used links are remembered by URL, because a new token is a new URL.
+- **The button that deletes uses `DANGER_ACTION_CLASS`**, AAA in both modes; react-fancy's own
+  red is not. `tests/styling.test.tsx` computes it.
 - **No default text promises compliance** with any law (`tests/data-export.test.tsx` scans the
   export and erasure messages).
 

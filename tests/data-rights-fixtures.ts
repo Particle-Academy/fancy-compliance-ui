@@ -6,7 +6,7 @@ import type { DataErasureView, DataExportView } from "../src";
  */
 
 export const READY: DataExportView = {
-  id: "01JD3READY",
+  id: "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e",
   format: "zip",
   status: "ready",
   requestedAt: "2026-11-15T09:30:00Z",
@@ -14,11 +14,11 @@ export const READY: DataExportView = {
   expiresAt: "2026-11-16T09:30:02Z",
   bytes: 18234,
   error: null,
-  download: { url: "/fancy-compliance/exports/01JD3READY/download?token=abc" },
+  download: { url: "/fancy-compliance/exports/9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e/download?token=abc" },
 };
 
 export const PENDING: DataExportView = {
-  id: "01JD3PENDING",
+  id: "1a3c5e7092b4d6f81a3c5e7092b4d6f8",
   format: "json",
   status: "pending",
   requestedAt: "2026-11-15T10:00:00Z",
@@ -30,7 +30,7 @@ export const PENDING: DataExportView = {
 };
 
 export const FAILED: DataExportView = {
-  id: "01JD3FAILED",
+  id: "2b4d6f8103c5e7a92b4d6f8103c5e7a9",
   format: "json",
   status: "failed",
   requestedAt: "2026-11-14T08:00:00Z",
@@ -42,7 +42,7 @@ export const FAILED: DataExportView = {
 };
 
 export const EXPIRED: DataExportView = {
-  id: "01JD3EXPIRED",
+  id: "3c5e7a9214d6f8ba3c5e7a9214d6f8ba",
   format: "json",
   status: "expired",
   requestedAt: "2026-11-10T08:00:00Z",
@@ -51,11 +51,11 @@ export const EXPIRED: DataExportView = {
   bytes: 900,
   error: null,
   // A server never sends this for a non-ready export; the panel must not trust it if one did.
-  download: { url: "/fancy-compliance/exports/01JD3EXPIRED/download?token=stale" },
+  download: { url: "/fancy-compliance/exports/3c5e7a9214d6f8ba3c5e7a9214d6f8ba/download?token=stale" },
 };
 
 export const ERASURE_PENDING: DataErasureView = {
-  id: "01JD3ERASE",
+  id: "4b7d9e1f3a5c7b9d1e3f5a7c9b1d3e5f",
   status: "pending",
   requestedAt: "2026-11-15T09:30:00Z",
   dueAt: "2026-12-15T09:30:00Z",

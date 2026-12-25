@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { DataExportPanel, DEFAULT_MESSAGES } from "../src";
@@ -125,6 +126,53 @@ describe("DataExportPanel", () => {
     await mount(<DataExportPanel exports={[]} />);
 
     expect(q('[data-fancy-compliance="data-export-empty"]')!.textContent).toBe(DEFAULT_MESSAGES["fancy-compliance.export.empty"]);
+  });
+
+  it("offers no download for a copy that has expired since the list was read", async () => {
+    const mounted = await mount(<DataExportPanel exports={[READY]} now="2026-11-16T09:30:01Z" />);
+    expect(action("export-download")).not.toBeNull();
+
+    await mounted.rerender(<DataExportPanel exports={[READY]} now="2026-11-16T09:30:02Z" />);
+    expect(action("export-download")).toBeNull();
+    expect(row(READY.id)!.getAttribute("data-data-export-status")).toBe("expired");
+    expect(row(READY.id)!.querySelector('[data-fancy-compliance="data-export-status"]')!.textContent).toBe("Expired");
+  });
+
+  it("takes a used link away, tells the host, and offers the next one", async () => {
+    vi.useFakeTimers();
+    try {
+      const onDownload = vi.fn();
+      const mounted = await mount(<DataExportPanel exports={[READY]} onDownload={onDownload} />);
+      const link = action("export-download")!;
+      link.addEventListener("click", (event) => event.preventDefault());
+      link.focus();
+      await click(link);
+
+      // Still there while the browser follows it.
+      expect(action("export-download")).toBe(link);
+      expect(onDownload).toHaveBeenCalledWith(READY.id);
+      await act(async () => vi.runAllTimers());
+      expect(action("export-download")).toBeNull();
+      const used = row(READY.id)!.querySelector('[data-fancy-compliance="data-export-used"]')!;
+      expect(used.textContent).toBe(DEFAULT_MESSAGES["fancy-compliance.export.used"]);
+      expect(document.activeElement).toBe(used);
+
+      // The next read of the list carries the next token.
+      const next = { ...READY, download: { url: READY.download!.url.replace("abc", "def") } };
+      await mounted.rerender(<DataExportPanel exports={[next]} onDownload={onDownload} />);
+      expect(action("export-download")!.getAttribute("href")).toBe(next.download.url);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("explains a copy that timed out, and a request refused during a deletion", async () => {
+    await mount(<DataExportPanel exports={[{ ...FAILED, error: "timed_out" }]} error="erasure_in_progress" />);
+
+    expect(row(FAILED.id)!.querySelector('[data-fancy-compliance="data-export-failure"]')!.textContent).toBe(
+      "Preparing the copy took too long. You can ask again.",
+    );
+    expect(q('[data-fancy-compliance="data-export-error"]')!.textContent).toBe("Your data is being deleted, so no copy can be made.");
   });
 
   it("is controlled: it renders what it is given and never fetches", async () => {

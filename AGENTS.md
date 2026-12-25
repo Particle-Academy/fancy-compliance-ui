@@ -60,6 +60,11 @@ found with `search-backend-packages` (stack `php`).
   later under Octane.
 - **A script that already ran cannot be stopped.** On withdrawal without a
   cleanup it reports `reload-required`; show `ConsentReloadNotice`.
+- **`AccountDeletionPanel` never says the account was deleted** unless you pass
+  `accountRegistrant`, the key of your own registrant that deletes it. Do not write that text
+  yourself for a host that only removes data.
+- **A download link works once.** After `onDownload`, read the exports again; pass `now` so an
+  expired copy is not offered.
 - **Never grant consent for the person** (see below). The consent and
   data-rights controls are fenced against agents in the markup.
 

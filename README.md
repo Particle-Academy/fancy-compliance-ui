@@ -417,6 +417,8 @@ const [error, setError] = useState<string | null>(null);
     }
     setList(await client.listExports());
   }}
+  now={serverNow}
+  onDownload={() => setTimeout(async () => setList(await client.listExports()), 2000)}
 />
 ```
 
@@ -425,19 +427,26 @@ const [error, setError] = useState<string | null>(null);
   is 0.
 - A **download is a plain link** to the export's `download.url`, shown only while the
   export is `ready`. The server honours it only for the signed-in person, and its token
-  works once; reading the list again issues a fresh one. There is no link that works without
-  signing in, and the client has no download call.
+  works once; reading the list after a download gives the next one. The panel takes a followed
+  link away and calls `onDownload(id)`: read the list again a moment later, as above, or the
+  person has to reload the page. There is no link that works without signing in, and the
+  client has no download call.
+- Pass `now` (an ISO time from the server) and a copy past its `expiresAt` shows as expired
+  even when the list is older than that.
 - `error` takes the server's code: `reauth_required` (the host wants a fresh sign-in, the
-  default), `rate_limited`, `export_in_progress`, or `true` for a generic message.
+  default), `rate_limited`, `export_in_progress`, `erasure_in_progress` (no copies are made
+  while the person's data is being deleted), or `true` for a generic message.
 - Handles: rows `data-data-export="<id>"` with `data-data-export-status` and
   `data-data-export-format`; actions `export-request-json`, `export-request-zip` and
-  `export-download`; parts `data-export-status`, `-failure`, `-size`, `-remaining`, `-error`.
+  `export-download`; parts `data-export-status`, `-failure`, `-size`, `-remaining`, `-used`,
+  `-error`.
 - Message keys: `fancy-compliance.export.*`.
 
 ## Account deletion
 
-`AccountDeletionPanel` lets a person ask for their account to be deleted, see the grace
-period count down, cancel it, and afterwards see what the site kept and why. Controlled:
+`AccountDeletionPanel` lets a person ask for their data to be deleted, see the grace
+period count down, cancel it, and afterwards see what was deleted, made anonymous and kept,
+and why. Controlled:
 it renders `erasure` (the server's `GET /fancy-compliance/erasure`) and calls `onRequest()`
 and `onCancel(id)`.
 
@@ -452,19 +461,32 @@ and `onCancel(id)`.
 ```
 
 - **A staged write.** With `pendingMode` (on by default) the first click shows a confirm
-  step, and only "Yes, delete my account" calls `onRequest`. `pendingMode={false}` makes it
-  one click. `confirming` / `onConfirmingChange` control the step if you want to.
+  step, and only "Yes, delete my data" calls `onRequest`. `pendingMode={false}` makes it
+  one click. `confirming` / `onConfirmingChange` control the step if you want to. Focus moves
+  to the step, and back to the first button on "Keep my data"; the button that deletes is red,
+  from react-fancy's danger tokens.
+- **The words are about data, not the account.** The server knows what each registrant did, not
+  whether your account is gone. If a registrant of yours deletes it, pass its key as
+  `accountRegistrant="app.account"`, and the panel adds "Your account was deleted." once that
+  registrant reports deleted rows. To speak of the account before that as well, override
+  `fancy-compliance.erasure.*` in `messages`.
+- **A person whose account is gone cannot sign in to read the result.** Send it to them from the
+  server: fancy-compliance's `ErasureExecuted` event carries it.
 - While `pending`: the due date, the days left (pass `now`, an ISO time from the server, so
   server and client render the same text; without it only the date shows) and a cancel.
-  A grace period of 0 says deletion is immediate.
-- After execution: each part's status, and every table kept with its row count and reason.
+  A grace period of 0 says deletion is immediate. Once it is `executing` there is no cancel.
+- After execution: what each part deleted, made anonymous and kept, and every table kept with
+  its row count and reason. After `executed` the person can ask again; while a request is
+  `partially_executed` they cannot, because the server has yet to finish it (schedule
+  `fancy-compliance:erasure-due --retry` there).
   `rekeyed` rows are kept under a pseudonym; the rest are kept unchanged (for example a
   hash-chained audit log). `partially_executed` says part of the data is not removed yet.
 - `error` takes the server's code (`reauth_required`, `rate_limited`, `erasure_pending`,
   `erasure_blocked` with `blockedReason`, `not_cancellable`, `erasure_not_configured`).
 - Handles: `data-erasure-status` (`none` without a request) and `data-erasure-id` on the
   root; actions `erasure-request`, `erasure-confirm`, `erasure-keep`, `erasure-cancel`;
-  `data-erasure-registrant` (+ `-status`), `data-erasure-retained="<table>"` (+
+  `data-erasure-registrant` (+ `-status`), parts `erasure-registrant-summary` and
+  `erasure-account-deleted`, `data-erasure-retained="<table>"` (+
   `data-erasure-rekeyed`).
 - Message keys: `fancy-compliance.erasure.*`.
 

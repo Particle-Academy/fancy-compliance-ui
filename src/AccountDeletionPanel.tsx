@@ -1,9 +1,9 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Heading, Text } from "@particle-academy/react-fancy";
 import { DATA_RIGHTS_OFF_LIMITS } from "./agents";
 import { codeKey, createTranslator, fill } from "./messages";
-import { ACTION_CLASS, ACTION_SIZE, BORDER_STRONG_CLASS, DIVIDE_CLASS, merge, SOFT_TEXT_CLASS, TEXT_CLASS } from "./styles";
-import type { ConsentMessages, DataErasureView, Direction } from "./types";
+import { ACTION_CLASS, ACTION_SIZE, BORDER_STRONG_CLASS, DANGER_ACTION_CLASS, DIVIDE_CLASS, merge, SOFT_TEXT_CLASS, TEXT_CLASS } from "./styles";
+import type { ConsentMessages, DataErasureRegistrantView, DataErasureView, Direction } from "./types";
 
 /** One key per part, merged after ours so a conflicting app class wins. */
 export interface AccountDeletionPanelClassNames {
@@ -11,7 +11,7 @@ export interface AccountDeletionPanelClassNames {
   surface?: string;
   title?: string;
   intro?: string;
-  /** The current state line ("Your account is scheduled for deletion."). */
+  /** The current state line ("Your data is scheduled for deletion."). */
   state?: string;
   /** The fenced group of controls. */
   actions?: string;
@@ -46,6 +46,13 @@ export interface AccountDeletionPanelProps {
   blockedReason?: string | null;
   /** Called when the person confirms. Sending it is the host's. */
   onRequest?: () => void;
+  /**
+   * The key of YOUR registrant that deletes the account, when you have one
+   * (`app.account`). The panel then adds "Your account was deleted." once that
+   * registrant reports deleted rows. Without it nothing is said about the
+   * account, because the server only knows what each registrant did.
+   */
+  accountRegistrant?: string;
   /** Called with the request id when the person cancels during the grace period. */
   onCancel?: (id: string) => void;
   /**
@@ -82,15 +89,24 @@ const ERRORS = [
 ];
 const DAY = 86_400_000;
 
+function total(counts: Record<string, number>): number {
+  return Object.values(counts).reduce((sum, rows) => sum + rows, 0);
+}
+
 /**
- * A person's account deletion: request it, see the grace period count down,
- * cancel it, and afterwards see what was kept and why. Controlled: it renders
+ * A person's erasure request: ask for it, see the grace period count down,
+ * cancel it, and afterwards see what was deleted, made anonymous and kept, and
+ * why. Controlled: it renders
  * the `erasure` it is given and asks the host through `onRequest` / `onCancel`;
  * it never fetches.
  *
  * The request is a staged write (`pendingMode`, on by default). Every control
  * (request, confirm, keep, cancel) sits inside `DATA_RIGHTS_OFF_LIMITS`: an
  * agent may read the status, never ask for or cancel a deletion.
+ *
+ * Focus follows the person: to the confirm step when it opens, back to the
+ * request button on "Keep", and to the panel itself when a pressed button goes
+ * away. The state is a live region, so a change is announced.
  *
  * Handles: `data-fancy-compliance="account-deletion"` with `data-erasure-status`
  * (`none` without a request) and `data-erasure-id`; actions `erasure-request`,
@@ -105,6 +121,7 @@ export function AccountDeletionPanel({
   cancelling = false,
   error = null,
   blockedReason = null,
+  accountRegistrant,
   onRequest,
   onCancel,
   pendingMode = true,
@@ -129,7 +146,22 @@ export function AccountDeletionPanel({
   };
 
   const status = erasure?.status ?? "none";
-  const canRequest = erasure === null || status === "cancelled";
+  // An unfinished request is the only one a person can have; after it, they may ask again.
+  const canRequest = erasure === null || status === "cancelled" || status === "executed";
+  const stepOpen = canRequest && pendingMode && confirming;
+
+  const rootRef = useRef<HTMLElement>(null);
+  const stepRef = useRef<HTMLDivElement>(null);
+  const requestRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(stepOpen);
+  const keeping = useRef(false);
+  useEffect(() => {
+    // Only on a change, so a page that loads with the step open takes no focus.
+    if (stepOpen && !wasOpen.current) stepRef.current?.focus();
+    if (!stepOpen && wasOpen.current && keeping.current) requestRef.current?.focus();
+    if (!stepOpen) keeping.current = false;
+    wasOpen.current = stepOpen;
+  }, [stepOpen]);
   const errorCode = typeof error === "string" ? error : null;
 
   const time = (iso: string): string => {
@@ -144,8 +176,10 @@ export function AccountDeletionPanel({
     if (!erasure || now === undefined) return null;
     const left = new Date(erasure.dueAt).getTime() - new Date(now).getTime();
     if (Number.isNaN(left)) return null;
-    const days = Math.ceil(left / DAY);
-    if (days <= 0) return t("fancy-compliance.erasure.countdown-none");
+    if (left <= 0) return t("fancy-compliance.erasure.countdown-due");
+    // Rounded down: a day and a half must not read as two.
+    const days = Math.floor(left / DAY);
+    if (days === 0) return t("fancy-compliance.erasure.countdown-none");
     if (days === 1) return t("fancy-compliance.erasure.countdown-one");
 
     return fill(t("fancy-compliance.erasure.countdown"), { days });
@@ -159,15 +193,36 @@ export function AccountDeletionPanel({
       return;
     }
     setConfirming(false);
+    // The pressed button goes away; the panel stays, and its live region says what came of it.
+    rootRef.current?.focus();
     onRequest?.();
   };
 
   const left = status === "pending" ? countdown() : null;
   const retained = (erasure?.registrants ?? []).flatMap((r) => r.retained.map((row) => ({ registrant: r.key, ...row })));
   const finished = status === "executed" || status === "partially_executed";
+  const accountDeleted =
+    finished &&
+    accountRegistrant !== undefined &&
+    (erasure?.registrants ?? []).some((r) => r.key === accountRegistrant && r.status === "done" && total(r.deleted) > 0);
+
+  /** "5 deleted, 1 made anonymous, 7 kept", or null for a part that has not finished. */
+  const summary = (r: DataErasureRegistrantView): string | null => {
+    if (r.status !== "done") return null;
+    const counts: [string, number][] = [
+      ["deleted", total(r.deleted)],
+      ["anonymised", total(r.anonymised)],
+      ["retained", r.retained.reduce((sum, row) => sum + row.rows, 0)],
+    ];
+    const said = counts.filter(([, rows]) => rows > 0).map(([what, rows]) => fill(t(`fancy-compliance.erasure.registrant.${what}`), { rows }));
+
+    return said.length > 0 ? said.join(", ") : t("fancy-compliance.erasure.registrant.nothing");
+  };
 
   return (
     <section
+      ref={rootRef}
+      tabIndex={-1}
       dir={dir}
       aria-labelledby={titleId}
       aria-busy={requesting || cancelling ? "true" : undefined}
@@ -191,11 +246,19 @@ export function AccountDeletionPanel({
         </>
       ) : null}
 
-      {erasure ? (
-        <Text as="p" size="md" weight="semibold" data-fancy-compliance="erasure-state" className={merge(TEXT_CLASS, classNames.state)}>
-          {t(codeKey("fancy-compliance.erasure.state", erasure.status, STATES, "unknown"))}
-        </Text>
-      ) : null}
+      {/* Always there, so a screen reader is already listening when the state changes. */}
+      <div role="status" className="flex flex-col gap-1 empty:hidden">
+        {erasure ? (
+          <Text as="p" size="md" weight="semibold" data-fancy-compliance="erasure-state" className={merge(TEXT_CLASS, classNames.state)}>
+            {t(codeKey("fancy-compliance.erasure.state", erasure.status, STATES, "unknown"))}
+          </Text>
+        ) : null}
+        {accountDeleted ? (
+          <Text as="p" size="md" data-fancy-compliance="erasure-account-deleted" className={TEXT_CLASS}>
+            {t("fancy-compliance.erasure.account-deleted")}
+          </Text>
+        ) : null}
+      </div>
 
       {status === "pending" && erasure ? (
         <div className={merge("flex flex-wrap gap-x-3 gap-y-1", classNames.due)}>
@@ -237,30 +300,35 @@ export function AccountDeletionPanel({
 
       {canRequest || status === "pending" ? (
         <div {...DATA_RIGHTS_OFF_LIMITS} data-fancy-compliance="erasure-actions" className={merge("flex flex-col gap-2", classNames.actions)}>
-          {canRequest && !(pendingMode && confirming) ? (
+          {canRequest && !stepOpen ? (
             <Button
+              ref={requestRef}
               type="button"
+              color={pendingMode ? undefined : "red"}
               size={ACTION_SIZE}
               disabled={requesting}
               data-fancy-compliance-action="erasure-request"
-              className={merge(ACTION_CLASS, "sm:w-auto sm:self-start", classNames.action)}
+              className={merge(ACTION_CLASS, "sm:w-auto sm:self-start", pendingMode ? undefined : DANGER_ACTION_CLASS, classNames.action)}
               onClick={request}
             >
               {t("fancy-compliance.erasure.request")}
             </Button>
           ) : null}
 
-          {canRequest && pendingMode && confirming ? (
+          {stepOpen ? (
             <div
+              ref={stepRef}
               role="group"
+              tabIndex={-1}
               aria-labelledby={`${titleId}-confirm`}
+              aria-describedby={`${titleId}-confirm-body`}
               data-fancy-compliance="erasure-confirm-step"
               className={merge("flex flex-col gap-2 rounded-lg border p-3", BORDER_STRONG_CLASS, classNames.confirmStep)}
             >
               <Text as="p" size="md" weight="semibold" id={`${titleId}-confirm`} className={TEXT_CLASS}>
                 {t("fancy-compliance.erasure.confirm-title")}
               </Text>
-              <Text as="p" size="sm" className={SOFT_TEXT_CLASS}>
+              <Text as="p" size="sm" id={`${titleId}-confirm-body`} className={SOFT_TEXT_CLASS}>
                 {graceDays > 0 ? t("fancy-compliance.erasure.confirm-body") : t("fancy-compliance.erasure.intro-immediate")}
               </Text>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -270,16 +338,20 @@ export function AccountDeletionPanel({
                   disabled={requesting}
                   data-fancy-compliance-action="erasure-keep"
                   className={merge(ACTION_CLASS, "sm:w-auto", classNames.action)}
-                  onClick={() => setConfirming(false)}
+                  onClick={() => {
+                    keeping.current = true;
+                    setConfirming(false);
+                  }}
                 >
                   {t("fancy-compliance.erasure.keep")}
                 </Button>
                 <Button
                   type="button"
                   size={ACTION_SIZE}
-                      disabled={requesting}
+                  color="red"
+                  disabled={requesting}
                   data-fancy-compliance-action="erasure-confirm"
-                  className={merge(ACTION_CLASS, "sm:w-auto", classNames.action)}
+                  className={merge(ACTION_CLASS, "sm:w-auto", DANGER_ACTION_CLASS, classNames.action)}
                   onClick={request}
                 >
                   {t("fancy-compliance.erasure.confirm")}
@@ -296,7 +368,9 @@ export function AccountDeletionPanel({
               data-fancy-compliance-action="erasure-cancel"
               className={merge(ACTION_CLASS, "sm:w-auto sm:self-start", classNames.action)}
               onClick={() => {
-                if (!cancelling) onCancel?.(erasure.id);
+                if (cancelling) return;
+                rootRef.current?.focus();
+                onCancel?.(erasure.id);
               }}
             >
               {t("fancy-compliance.erasure.cancel")}
@@ -319,6 +393,11 @@ export function AccountDeletionPanel({
                 <Text as="span" size="sm" className={SOFT_TEXT_CLASS}>
                   {t(codeKey("fancy-compliance.erasure.registrant", r.status, REGISTRANT_STATES, "unknown"))}
                 </Text>
+                {summary(r) !== null ? (
+                  <Text as="span" size="sm" data-fancy-compliance="erasure-registrant-summary" className={SOFT_TEXT_CLASS}>
+                    {summary(r)}
+                  </Text>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -328,9 +407,10 @@ export function AccountDeletionPanel({
                 {t("fancy-compliance.erasure.retained-title")}
               </Heading>
               <ul data-fancy-compliance="erasure-retained" className={merge("flex flex-col divide-y rounded-lg border", BORDER_STRONG_CLASS, DIVIDE_CLASS, classNames.retained)}>
-                {retained.map((row) => (
+                {retained.map((row, index) => (
                   <li
-                    key={`${row.registrant}:${row.table}`}
+                    // One table can be kept for two reasons, so its name alone is not a key.
+                    key={`${row.registrant}:${row.table}:${index}`}
                     data-erasure-retained={row.table}
                     data-erasure-registrant={row.registrant}
                     data-erasure-rekeyed={row.rekeyed ? "true" : "false"}

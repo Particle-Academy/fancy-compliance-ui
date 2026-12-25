@@ -42,16 +42,22 @@ a lawyer before relying on it.
   Controlled: one request button per allowed `format` calling `onRequest(format)`, disabled
   while `requesting`, while an export is `pending` and when `limits.remainingToday` is 0; each
   export's status, request time, failure reason, and for a `ready` export only, its size,
-  expiry and a download link (react-fancy `Button` with `href` + `download`). `error` takes the
-  server's code (`reauth_required`, `rate_limited`, `export_in_progress`, ...). Handles:
+  expiry and a download link (react-fancy `Button` with `href` + `download`). A followed link
+  works once, so the panel takes it away and calls `onDownload(id)`; with `now`, a copy past
+  its expiry is not offered. `error` takes the server's code (`reauth_required`,
+  `rate_limited`, `export_in_progress`, `erasure_in_progress`, ...). Handles:
   `data-fancy-compliance="data-export"`, rows `data-data-export="<id>"` with `-status` and
   `-format`, actions `export-request-<format>` and `export-download`.
 - **`AccountDeletionPanel`** (phase 4): a person's erasure request. A staged write by default
   (`pendingMode`): the first click shows a confirm step, only confirm calls `onRequest`;
-  `confirming` / `onConfirmingChange` control the step. Pending shows the due date, the days
+  `confirming` / `onConfirmingChange` control the step. Focus moves to the step and back, state
+  changes are announced, and the button that deletes is red. Pending shows the due date, the days
   left from the `now` prop, and cancel (`onCancel(id)`); a grace period of 0 says deletion is
-  immediate; after execution each part's status and every table kept with its rows and reason
-  (`rekeyed` or unchanged). `blockedReason` shows the host's text for `erasure_blocked`.
+  immediate; after execution what each part deleted, made anonymous and kept, and every table
+  kept with its rows and reason (`rekeyed` or unchanged). After `executed` a new request is
+  offered. **The texts speak of data, not of the account**; pass `accountRegistrant` (the key of
+  your own registrant that deletes it) to add "Your account was deleted." when it did.
+  `blockedReason` shows the host's text for `erasure_blocked`.
   Handles: `data-fancy-compliance="account-deletion"` with `data-erasure-status` (`none`
   without a request) and `data-erasure-id`, actions `erasure-request|confirm|keep|cancel`,
   `data-erasure-registrant` (+ `-status`), `data-erasure-retained="<table>"`.
@@ -74,7 +80,10 @@ a lawyer before relying on it.
 These panels promise no compliance with any law either. Have it reviewed by a lawyer before
 relying on it.
 
-**Consumer action:** none. Nothing existing changed; the peer range is unchanged.
+**Consumer action:** none to upgrade. Nothing existing changed; the peer range is unchanged. To
+use the two data-rights panels you need `particle-academy/fancy-compliance` 0.2 on the server,
+with `fancy-compliance:erasure-due --retry` scheduled; pass `now`, `onDownload` and, if your site
+deletes accounts, `accountRegistrant`.
 
 ### Changed
 

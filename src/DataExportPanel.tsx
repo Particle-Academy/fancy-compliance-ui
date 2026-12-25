@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Heading, Text } from "@particle-academy/react-fancy";
 import { DATA_RIGHTS_OFF_LIMITS } from "./agents";
 import { codeKey, createTranslator, fill, type Translate } from "./messages";
@@ -38,6 +38,18 @@ export interface DataExportPanelProps {
   error?: string | boolean | null;
   /** Called with the format the person asked for. Sending it is the host's. */
   onRequest?: (format: DataExportFormat) => void;
+  /**
+   * Called with the export's id when the person follows its download link. The
+   * link works once, so the panel then takes it away; read the list again a
+   * moment later to offer the next one.
+   */
+  onDownload?: (id: string) => void;
+  /**
+   * The current time, ISO 8601. With it, a copy whose `expiresAt` has passed
+   * shows as expired even if the list is older than that. Pass it from the
+   * server so server and client render the same.
+   */
+  now?: string;
   messages?: ConsentMessages;
   /** BCP 47 locale for times and sizes. Defaults to `en`, so server and client agree. */
   locale?: string;
@@ -51,8 +63,8 @@ export interface DataExportPanelProps {
 }
 
 const STATUSES = ["pending", "ready", "failed", "downloaded", "expired"];
-const FAILURES = ["too_large", "too_many_files", "registrant_failed", "zip_unavailable", "build_failed"];
-const ERRORS = ["reauth_required", "rate_limited", "export_in_progress", "unauthenticated", "forbidden"];
+const FAILURES = ["too_large", "too_many_files", "registrant_failed", "zip_unavailable", "build_failed", "timed_out"];
+const ERRORS = ["reauth_required", "rate_limited", "export_in_progress", "erasure_in_progress", "unauthenticated", "forbidden"];
 
 function size(bytes: number, locale: string, t: Translate): string {
   const number = (n: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n);
@@ -84,6 +96,8 @@ export function DataExportPanel({
   requesting = false,
   error = null,
   onRequest,
+  onDownload,
+  now,
   messages,
   locale = "en",
   timeZone = "UTC",
@@ -109,8 +123,31 @@ export function DataExportPanel({
 
   const errorCode = typeof error === "string" ? error : null;
 
+  // Links already followed, by URL: the next read of the export carries another token, so another URL.
+  const [used, setUsed] = useState<readonly string[]>([]);
+  const rootRef = useRef<HTMLElement>(null);
+  const focusUsed = useRef<string | null>(null);
+  useEffect(() => {
+    if (focusUsed.current === null) return;
+    const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-data-export]") ?? [];
+    const row = Array.from(rows).find((r) => r.dataset.dataExport === focusUsed.current);
+    focusUsed.current = null;
+    row?.querySelector<HTMLElement>('[data-fancy-compliance="data-export-used"]')?.focus();
+  }, [used]);
+  const follow = (id: string, url: string) => {
+    onDownload?.(id);
+    // After this click, not during it: the browser still has to follow the link.
+    setTimeout(() => {
+      if (document.activeElement?.getAttribute("href") === url) focusUsed.current = id;
+      setUsed((urls) => [...urls, url]);
+    }, 0);
+  };
+  const expired = (view: DataExportView): boolean =>
+    view.status === "ready" && view.expiresAt !== null && now !== undefined && new Date(view.expiresAt).getTime() <= new Date(now).getTime();
+
   return (
     <section
+      ref={rootRef}
       dir={dir}
       aria-labelledby={titleId}
       aria-busy={requesting ? "true" : undefined}
@@ -172,13 +209,15 @@ export function DataExportPanel({
       ) : (
         <ol data-fancy-compliance="data-export-list" className={merge("flex flex-col divide-y rounded-lg border", BORDER_STRONG_CLASS, DIVIDE_CLASS, classNames.list)}>
           {exports.map((view) => {
-            const downloadable = view.status === "ready" && view.download !== null && typeof view.download?.url === "string";
+            const status = expired(view) ? "expired" : view.status;
+            const downloadable = status === "ready" && view.download !== null && typeof view.download?.url === "string";
+            const followed = downloadable && used.includes(view.download!.url);
 
             return (
               <li
                 key={view.id}
                 data-data-export={view.id}
-                data-data-export-status={view.status}
+                data-data-export-status={status}
                 data-data-export-format={view.format}
                 className={merge("flex flex-col gap-2 p-3", classNames.row)}
               >
@@ -187,7 +226,7 @@ export function DataExportPanel({
                     {t(codeKey("fancy-compliance.export.format", view.format, ["json", "zip"], "json"))}
                   </Text>
                   <Text as="span" size="sm" data-fancy-compliance="data-export-status" className={merge(SOFT_TEXT_CLASS, classNames.status)}>
-                    {t(codeKey("fancy-compliance.export.status", view.status, STATUSES, "unknown"))}
+                    {t(codeKey("fancy-compliance.export.status", status, STATUSES, "unknown"))}
                   </Text>
                 </div>
                 <div className={merge("flex flex-wrap gap-x-3 gap-y-1 text-sm", SOFT_TEXT_CLASS, classNames.meta)}>
@@ -210,7 +249,12 @@ export function DataExportPanel({
                     {t(codeKey("fancy-compliance.export.failure", view.error, FAILURES, "unknown"))}
                   </Text>
                 ) : null}
-                {downloadable ? (
+                {followed ? (
+                  <Text as="p" size="sm" tabIndex={-1} data-fancy-compliance="data-export-used" className={SOFT_TEXT_CLASS}>
+                    {t("fancy-compliance.export.used")}
+                  </Text>
+                ) : null}
+                {downloadable && !followed ? (
                   <div {...DATA_RIGHTS_OFF_LIMITS} className="flex">
                     <Button
                       href={view.download!.url}
@@ -218,6 +262,7 @@ export function DataExportPanel({
                       size={ACTION_SIZE}
                       data-fancy-compliance-action="export-download"
                       className={merge(ACTION_CLASS, "sm:w-auto", classNames.action)}
+                      onClick={() => follow(view.id, view.download!.url)}
                     >
                       {t("fancy-compliance.export.download")}
                     </Button>

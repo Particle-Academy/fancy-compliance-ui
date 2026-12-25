@@ -3,6 +3,8 @@ import { renderToString } from "react-dom/server";
 import { AccountDeletionPanel, DEFAULT_MESSAGES } from "../src";
 import { TEXT_CLASS } from "../src/styles";
 import { action, cleanupDom, click, mount, q } from "./helpers";
+import { DANGER_ACTION_CLASS } from "../src/styles";
+import type { DataErasureView } from "../src";
 import { ERASURE_CANCELLED, ERASURE_EXECUTED, ERASURE_PARTIAL, ERASURE_PENDING } from "./data-rights-fixtures";
 
 /*
@@ -25,7 +27,7 @@ describe("AccountDeletionPanel", () => {
     expect(root().hasAttribute("data-erasure-id")).toBe(false);
     expect(action("erasure-request")).not.toBeNull();
     expect(q('[data-fancy-compliance="erasure-intro"]')!.textContent).toBe(
-      "When you ask, your account and data are deleted after 30 days. Until then you can cancel.",
+      "When you ask, the data this site holds about you is deleted or made anonymous after 30 days, apart from records the site keeps. Until then you can cancel.",
     );
   });
 
@@ -132,7 +134,6 @@ describe("AccountDeletionPanel", () => {
     await mount(<AccountDeletionPanel erasure={ERASURE_EXECUTED} graceDays={30} />);
 
     expect(root().getAttribute("data-erasure-status")).toBe("executed");
-    expect(action("erasure-request")).toBeNull();
     const retained = Array.from(document.querySelectorAll("[data-erasure-retained]"));
     expect(retained.map((r) => r.getAttribute("data-erasure-retained"))).toEqual(["fancy_compliance_consents", "council_events"]);
     const consents = q('[data-erasure-retained="fancy_compliance_consents"]')!;
@@ -191,9 +192,194 @@ describe("AccountDeletionPanel", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
+  it("offers no cancel once it runs, and says so", async () => {
+    await mount(<AccountDeletionPanel erasure={{ ...ERASURE_PENDING, status: "executing" }} graceDays={30} onCancel={vi.fn()} />);
+
+    expect(action("erasure-cancel")).toBeNull();
+    expect(action("erasure-request")).toBeNull();
+    expect(q('[data-fancy-compliance="erasure-state"]')!.textContent).toContain("can no longer be cancelled");
+  });
+
+  it("lets the person ask again after an executed request, not while one is unfinished", async () => {
+    const onRequest = vi.fn();
+    const mounted = await mount(<AccountDeletionPanel erasure={ERASURE_EXECUTED} graceDays={30} onRequest={onRequest} />);
+    await click(action("erasure-request"));
+    await click(action("erasure-confirm"));
+    expect(onRequest).toHaveBeenCalledTimes(1);
+
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_PARTIAL} graceDays={30} onRequest={onRequest} />);
+    expect(action("erasure-request")).toBeNull();
+  });
+
+  it("does not say a due request still has time left", async () => {
+    const mounted = await mount(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} now="2026-12-15T09:30:00Z" />);
+    const countdown = () => q('[data-fancy-compliance="erasure-countdown"]')!.textContent;
+    expect(countdown()).toBe(DEFAULT_MESSAGES["fancy-compliance.erasure.countdown-due"]);
+
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} now="2026-12-15T09:00:00Z" />);
+    expect(countdown()).toBe("Less than a day left to cancel");
+    // A day and a half is not two days.
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} now="2026-12-13T21:30:00Z" />);
+    expect(countdown()).toBe("1 day left to cancel");
+  });
+
   it("renders the same markup on the server twice", () => {
     const html = renderToString(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} now="2026-11-20T09:30:00Z" />);
     expect(html).toContain('data-erasure-status="pending"');
     expect(renderToString(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} now="2026-11-20T09:30:00Z" />)).toBe(html);
+  });
+});
+
+/*
+ * The server knows what each part reported, not whether an account is gone. The
+ * panel says what was done and no more.
+ */
+describe("AccountDeletionPanel says what happened", () => {
+  const text = () => root().textContent ?? "";
+
+  it("never says the account was deleted on its own", async () => {
+    for (const [key, message] of Object.entries(DEFAULT_MESSAGES)) {
+      if (!key.startsWith("fancy-compliance.erasure") || key.endsWith("account-deleted")) continue;
+      expect(message, key).not.toMatch(/(delet\w*|keep) (my|your) account|your account( and data)? (is|was|were|will|are)/i);
+    }
+    await mount(<AccountDeletionPanel erasure={ERASURE_EXECUTED} graceDays={30} />);
+    expect(text()).not.toContain("account was deleted");
+  });
+
+  it("says so only when the registrant the host names deleted rows", async () => {
+    const withAccount = (status: string, deleted: Record<string, number>) => ({
+      ...ERASURE_EXECUTED,
+      status: "executed",
+      registrants: [...ERASURE_EXECUTED.registrants, { key: "app.account", status, deleted, anonymised: {}, retained: [] }],
+    });
+    const said = () => q('[data-fancy-compliance="erasure-account-deleted"]');
+    const mounted = await mount(<AccountDeletionPanel erasure={withAccount("done", { users: 1 })} graceDays={30} accountRegistrant="app.account" />);
+    expect(said()!.textContent).toBe("Your account was deleted.");
+
+    await mounted.rerender(<AccountDeletionPanel erasure={withAccount("done", { users: 0 })} graceDays={30} accountRegistrant="app.account" />);
+    expect(said()).toBeNull();
+    await mounted.rerender(<AccountDeletionPanel erasure={withAccount("failed", {})} graceDays={30} accountRegistrant="app.account" />);
+    expect(said()).toBeNull();
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_EXECUTED} graceDays={30} accountRegistrant="app.account" />);
+    expect(said()).toBeNull();
+  });
+
+  it("counts what each part deleted, made anonymous and kept", async () => {
+    const erasure: DataErasureView = {
+      ...ERASURE_EXECUTED,
+      registrants: [
+        { key: "app.orders", status: "done", deleted: { carts: 2, drafts: 3 }, anonymised: { reviews: 1 }, retained: [{ table: "orders", rows: 7, reason: "Kept for tax records.", rekeyed: false }] },
+        { key: "app.quiet", status: "done", deleted: {}, anonymised: {}, retained: [] },
+      ],
+    };
+    await mount(<AccountDeletionPanel erasure={erasure} graceDays={30} />);
+
+    const part = (key: string) => q(`[data-fancy-compliance="erasure-registrants"] [data-erasure-registrant="${key}"]`)!.textContent;
+    expect(part("app.orders")).toContain("5 deleted, 1 made anonymous, 7 kept");
+    expect(part("app.quiet")).toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.registrant.nothing"]);
+  });
+
+  it("lists two reasons for one table as two rows", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const row = (rows: number, reason: string, rekeyed: boolean) => ({ table: "fancy_compliance_consents", rows, reason, rekeyed });
+    await mount(
+      <AccountDeletionPanel
+        graceDays={30}
+        erasure={{
+          ...ERASURE_EXECUTED,
+          registrants: [{ ...ERASURE_EXECUTED.registrants[0]!, retained: [row(4, "Evidence of consent.", true), row(1, "Decisions made while signed out.", false)] }],
+        }}
+      />,
+    );
+
+    expect(document.querySelectorAll("[data-erasure-retained]")).toHaveLength(2);
+    expect(errors).not.toHaveBeenCalled(); // no duplicate React key
+    errors.mockRestore();
+  });
+
+  it("does not promise the person will see the result", () => {
+    expect(DEFAULT_MESSAGES["fancy-compliance.erasure.kept-note"]).not.toContain("You will see");
+    expect(DEFAULT_MESSAGES["fancy-compliance.erasure.state.partially_executed"]).not.toContain("will try again");
+  });
+});
+
+describe("AccountDeletionPanel focus and emphasis", () => {
+  const step = () => q('[data-fancy-compliance="erasure-confirm-step"]');
+
+  it("moves focus to the confirm step, which is named and described for a screen reader", async () => {
+    await mount(<AccountDeletionPanel erasure={null} graceDays={30} />);
+    action("erasure-request")!.focus();
+    await click(action("erasure-request"));
+
+    expect(document.activeElement).toBe(step());
+    expect(step()!.getAttribute("role")).toBe("group");
+    const read = (attribute: string) => document.getElementById(step()!.getAttribute(attribute)!)!.textContent;
+    expect(read("aria-labelledby")).toBe(DEFAULT_MESSAGES["fancy-compliance.erasure.confirm-title"]);
+    expect(read("aria-describedby")).toBe(DEFAULT_MESSAGES["fancy-compliance.erasure.confirm-body"]);
+  });
+
+  it("returns focus to the request button on Keep", async () => {
+    await mount(<AccountDeletionPanel erasure={null} graceDays={30} />);
+    await click(action("erasure-request"));
+    await click(action("erasure-keep"));
+
+    expect(document.activeElement).toBe(action("erasure-request"));
+  });
+
+  it("does the same when the host controls the step", async () => {
+    const mounted = await mount(<AccountDeletionPanel erasure={null} graceDays={30} confirming={false} />);
+    await mounted.rerender(<AccountDeletionPanel erasure={null} graceDays={30} confirming />);
+    expect(document.activeElement).toBe(step());
+
+    await click(action("erasure-keep"));
+    await mounted.rerender(<AccountDeletionPanel erasure={null} graceDays={30} confirming={false} />);
+    expect(document.activeElement).toBe(action("erasure-request"));
+  });
+
+  it("takes no focus when the page loads with the step open", async () => {
+    await mount(<AccountDeletionPanel erasure={null} graceDays={30} confirming />);
+
+    expect(step()).not.toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("keeps focus in the panel after confirm and cancel, whose buttons go away", async () => {
+    const mounted = await mount(<AccountDeletionPanel erasure={null} graceDays={30} onRequest={vi.fn()} />);
+    await click(action("erasure-request"));
+    action("erasure-confirm")!.focus();
+    await click(action("erasure-confirm"));
+    expect(document.activeElement).toBe(root());
+
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} onCancel={vi.fn()} />);
+    action("erasure-cancel")!.focus();
+    await click(action("erasure-cancel"));
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_CANCELLED} graceDays={30} />);
+    expect(document.activeElement).toBe(root());
+  });
+
+  it("announces the state from a live region that is there before it changes", async () => {
+    const mounted = await mount(<AccountDeletionPanel erasure={null} graceDays={30} />);
+    const live = q('[data-fancy-compliance="account-deletion"] [role="status"]');
+    expect(live).not.toBeNull();
+
+    await mounted.rerender(<AccountDeletionPanel erasure={ERASURE_PENDING} graceDays={30} />);
+    expect(q('[data-fancy-compliance="account-deletion"] [role="status"]')).toBe(live);
+    expect(live!.textContent).toContain(DEFAULT_MESSAGES["fancy-compliance.erasure.state.pending"]);
+  });
+
+  it("makes the button that deletes look different, and only that one", async () => {
+    const danger = (name: string) => DANGER_ACTION_CLASS.split(" ").every((cls) => action(name)!.className.split(" ").includes(cls));
+    const mounted = await mount(<AccountDeletionPanel erasure={null} graceDays={30} />);
+    expect(danger("erasure-request")).toBe(false);
+    await click(action("erasure-request"));
+    expect(danger("erasure-confirm")).toBe(true);
+    expect(danger("erasure-keep")).toBe(false);
+    // Ours replaces the kit's red background, rather than competing with it.
+    expect(action("erasure-confirm")!.className).not.toMatch(/bg-red-/);
+    await mounted.unmount();
+
+    // With no confirm step, the first button is the one that deletes.
+    await mount(<AccountDeletionPanel erasure={null} graceDays={30} pendingMode={false} />);
+    expect(danger("erasure-request")).toBe(true);
   });
 });

@@ -8,7 +8,7 @@ import {
   ConsentReloadNotice,
   type ConsentBannerProps,
 } from "../src";
-import { SOFT_TEXT_CLASS, SURFACE_CLASS, TEXT_CLASS } from "../src/styles";
+import { DANGER_ACTION_CLASS, SOFT_TEXT_CLASS, SURFACE_CLASS, TEXT_CLASS } from "../src/styles";
 import { action, cleanupDom, mount, q, snapshot } from "./helpers";
 
 afterEach(cleanupDom);
@@ -249,6 +249,9 @@ describe("theme", () => {
     "var(--color-zinc-300)": [0.871, 0.006, 286.286],
     "var(--color-zinc-700)": [0.37, 0.013, 285.805],
     "var(--color-zinc-900)": [0.21, 0.006, 285.885],
+    "var(--color-red-400)": [0.704, 0.191, 22.216],
+    "var(--color-red-800)": [0.444, 0.177, 26.899],
+    "var(--color-red-900)": [0.396, 0.141, 25.723],
   };
 
   function luminance(value: string): number {
@@ -291,6 +294,16 @@ describe("theme", () => {
     const surface = THEME_TOKENS.surface[side];
     expect(contrast(THEME_TOKENS.text[side], surface)).toBeGreaterThanOrEqual(7);
     expect(contrast(THEME_TOKENS["text-soft"][side], surface)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("meets AAA for the label of the button that deletes, at rest and hovered, in both modes", () => {
+    const backgrounds = DANGER_ACTION_CLASS.split(" ").filter((c) => /(^|:)bg-/.test(c));
+    expect(backgrounds.length).toBeGreaterThanOrEqual(4);
+    for (const cls of backgrounds) {
+      expect(contrast("var(--color-white)", /var\(--color-[a-z]+-\d+\)/.exec(cls)![0]), cls).toBeGreaterThanOrEqual(7);
+    }
+    // Its edge against the dark surface: 3:1 for a control's boundary.
+    expect(contrast("var(--color-red-400)", "var(--color-zinc-900)")).toBeGreaterThanOrEqual(3);
   });
 
   it("checks the contrast arithmetic against a known pair", () => {

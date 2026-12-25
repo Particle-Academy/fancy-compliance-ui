@@ -23,6 +23,15 @@ export const ACTION_SIZE = "lg" as const;
 // break-words: a long translated label wraps inside its button, never out of it.
 export const ACTION_CLASS = "min-h-11 w-full justify-center whitespace-normal break-words";
 
+/**
+ * For the one button that deletes, on top of react-fancy's `color="red"`: the
+ * kit's danger tokens at the 800 step, because white on its 600 is 4.8:1 and
+ * this package keeps to AAA. The dark edge is lighter so the button stands out
+ * from a dark surface.
+ */
+export const DANGER_ACTION_CLASS =
+  "bg-[color:var(--fancy-p-danger-800,var(--color-red-800))] border-[color:var(--fancy-p-danger-900,var(--color-red-900))] hover:bg-[color:var(--fancy-p-danger-900,var(--color-red-900))] dark:bg-[color:var(--fancy-p-danger-800,var(--color-red-800))] dark:border-[color:var(--fancy-p-danger-400,var(--color-red-400))] dark:hover:bg-[color:var(--fancy-p-danger-900,var(--color-red-900))]";
+
 const BG = "bg-[color:var(--fancy-surface,var(--color-white))] dark:bg-[color:var(--fancy-surface-dark,var(--color-zinc-900))]";
 
 export const BORDER_STRONG_CLASS =

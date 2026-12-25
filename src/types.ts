@@ -118,7 +118,7 @@ export type DataExportStatus = "pending" | "ready" | "failed" | "downloaded" | "
 
 /** One export request, as `GET /fancy-compliance/exports/{id}` serves it. */
 export interface DataExportView {
-  /** A ULID: stable, and the handle `data-data-export`. */
+  /** 32 lowercase hexadecimal characters: stable, and the handle `data-data-export`. Says nothing about order. */
   id: string;
   format: DataExportFormat | (string & {});
   status: DataExportStatus | (string & {});
@@ -127,7 +127,7 @@ export interface DataExportView {
   readyAt: string | null;
   expiresAt: string | null;
   bytes: number | null;
-  /** `too_large`, `too_many_files`, `registrant_failed`, `zip_unavailable` or `build_failed` when `failed`. */
+  /** `too_large`, `too_many_files`, `registrant_failed`, `zip_unavailable`, `build_failed` or `timed_out` when `failed`. */
   error: string | null;
   /** Only while `ready`. The URL carries a single-use token and still needs the person signed in. */
   download: { url: string } | null;
@@ -169,6 +169,7 @@ export interface DataErasureRegistrantView {
 
 /** One erasure request, as `GET /fancy-compliance/erasure/{id}` serves it. */
 export interface DataErasureView {
+  /** 32 lowercase hexadecimal characters: stable, and the handle `data-erasure-id`. */
   id: string;
   status: DataErasureStatus | (string & {});
   requestedAt: string;
@@ -179,7 +180,7 @@ export interface DataErasureView {
   registrants: DataErasureRegistrantView[];
 }
 
-/** `GET /fancy-compliance/erasure`: the latest request, or null, and the host's grace period. */
+/** `GET /fancy-compliance/erasure`: the unfinished request, else the latest, or null, and the host's grace period. */
 export interface DataErasureState {
   erasure: DataErasureView | null;
   graceDays: number;
